@@ -1,3 +1,2 @@
 release: python manage.py migrate
-web: gunicorn can_site.wsgi --log-file -
-
+web: python manage.py collectstatic --noinput && gunicorn can_site.wsgi --log-file -
