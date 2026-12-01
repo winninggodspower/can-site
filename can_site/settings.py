@@ -26,13 +26,13 @@ ALLOWED_HOSTS = [
     'www.churcharisenetwork.com.ng', 
     'localhost', 
     '127.0.0.1', 
-    'churcharisenetwork.com.ng.ushengineering.com',
     'churcharisenetworkintl.com.ng',
     'www.churcharisenetworkintl.com.ng',
     'can-site.orzn.app',
     'can-site.apps.orizon.ng',
     'cansite-cb142c3e60e4.herokuapp.com',
     '.herokuapp.com',
+    'can-site.up.railway.app',
 ]
 
 CSRF_TRUSTED_ORIGINS = [
@@ -41,6 +41,7 @@ CSRF_TRUSTED_ORIGINS = [
     "https://churcharisenetworkintl.com.ng",
     "https://www.churcharisenetworkintl.com.ng",
     "https://cansite-cb142c3e60e4.herokuapp.com",
+    "https://can-site.up.railway.app"
 ]
 
 
