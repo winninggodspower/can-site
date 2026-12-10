@@ -1,11 +1,14 @@
-from unittest.mock import patch
+import base64
+from unittest.mock import MagicMock, patch
 
 from django.contrib.messages import get_messages
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from resend.exceptions import ResendError
 
+from can_site.email_backends import ZeptoMailClient, ZeptoMailEmailBackend, ZeptoMailError
 from .models import NewsletterSubscriber
 
 
@@ -220,3 +223,146 @@ class NewsletterIntegrationTests(TestCase):
         )
         self.assertRedirects(response_internal, '/about/', fetch_redirect_response=False)
         self.assertEqual(len(mail.outbox), 2)
+
+
+@override_settings(
+    ZEPTOMAIL_API_KEY='test-zepto-token-123',
+    DEFAULT_FROM_EMAIL='Church Arise Network <tickets@churcharisenetwork.com.ng>',
+    EMAIL_TIMEOUT=15,
+)
+class ZeptoMailBackendTests(TestCase):
+    @staticmethod
+    def _mock_response(status_code=200, json_data=None, text='OK'):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.text = text
+        resp.json.return_value = json_data or {'message': 'OK'}
+        return resp
+
+    @patch('can_site.email_backends.requests.post')
+    def test_backend_sends_multialternative_email_with_attachments_and_headers(self, mock_post):
+        mock_post.return_value = self._mock_response(201, {'request_id': 'req_1'})
+
+        msg = EmailMultiAlternatives(
+            subject='Your Tickets',
+            body='Plain text body',
+            from_email='Church Arise Network <tickets@churcharisenetwork.com.ng>',
+            to=['Attendee One <attendee@example.com>'],
+            cc=['cc@example.com'],
+            bcc=['bcc@example.com'],
+            reply_to=['Support <support@churcharisenetwork.com.ng>'],
+            headers={
+                'X-Order-Id': 'ORD-100',
+                'Subject': 'ReservedShouldBeFiltered',
+            },
+        )
+        msg.attach_alternative('<p>HTML body</p>', 'text/html')
+        msg.attach('tickets-ORD-100.pdf', b'%PDF-1.4 sample', 'application/pdf')
+
+        backend = ZeptoMailEmailBackend()
+        sent_count = backend.send_messages([msg])
+
+        self.assertEqual(sent_count, 1)
+        mock_post.assert_called_once()
+        call_args = mock_post.call_args
+        self.assertEqual(call_args.args[0], 'https://cpaas.zoho.com/v1.1/email')
+        self.assertEqual(call_args.kwargs['timeout'], 15)
+        self.assertEqual(
+            call_args.kwargs['headers'],
+            {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'Authorization': 'Zoho-enczapikey test-zepto-token-123',
+            },
+        )
+        payload = call_args.kwargs['json']
+        self.assertEqual(
+            payload['from'],
+            {'address': 'tickets@churcharisenetwork.com.ng', 'name': 'Church Arise Network'},
+        )
+        self.assertEqual(
+            payload['to'],
+            [{'email_address': {'address': 'attendee@example.com', 'name': 'Attendee One'}}],
+        )
+        self.assertEqual(payload['cc'], [{'email_address': {'address': 'cc@example.com'}}])
+        self.assertEqual(payload['bcc'], [{'email_address': {'address': 'bcc@example.com'}}])
+        self.assertEqual(
+            payload['reply_to'],
+            [{'address': 'support@churcharisenetwork.com.ng', 'name': 'Support'}],
+        )
+        self.assertEqual(payload['subject'], 'Your Tickets')
+        self.assertEqual(payload['textbody'], 'Plain text body')
+        self.assertEqual(payload['htmlbody'], '<p>HTML body</p>')
+        self.assertEqual(payload['mime_headers'], {'X-Order-Id': 'ORD-100'})
+        self.assertEqual(
+            payload['attachments'],
+            [{
+                'name': 'tickets-ORD-100.pdf',
+                'content': base64.b64encode(b'%PDF-1.4 sample').decode('ascii'),
+                'mime_type': 'application/pdf',
+            }],
+        )
+
+    @patch('can_site.email_backends.requests.post')
+    def test_client_does_not_double_prefix_zoho_enczapikey_and_works_standalone(self, mock_post):
+        mock_post.return_value = self._mock_response(200, {'message': 'OK'})
+        client = ZeptoMailClient(api_key='Zoho-enczapikey already-prefixed-token')
+
+        result = client.send_email(
+            to='user@example.com',
+            subject='Direct Client Test',
+            html_body='<p>Hello</p>',
+        )
+
+        self.assertEqual(result, {'message': 'OK'})
+        self.assertEqual(
+            mock_post.call_args.kwargs['headers']['Authorization'],
+            'Zoho-enczapikey already-prefixed-token',
+        )
+
+    @patch('can_site.email_backends.requests.post')
+    def test_http_error_respects_fail_silently_flag(self, mock_post):
+        mock_post.return_value = self._mock_response(401, text='Unauthorized')
+
+        msg = EmailMultiAlternatives(
+            subject='Test',
+            body='Hello',
+            from_email='tickets@churcharisenetwork.com.ng',
+            to=['user@example.com'],
+        )
+
+        with self.assertRaises(ZeptoMailError):
+            ZeptoMailEmailBackend(fail_silently=False).send_messages([msg])
+
+        sent_count = ZeptoMailEmailBackend(fail_silently=True).send_messages([msg])
+        self.assertEqual(sent_count, 0)
+
+    @override_settings(
+        EMAIL_BACKEND='can_site.email_backends.ZeptoMailEmailBackend',
+        RESEND_API_KEY='re_test_key_123',
+        RESEND_NEWSLETTER_SEGMENT_ID='seg_test_123',
+    )
+    @patch('can_site.email_backends.requests.post')
+    @patch('main.newsletter.resend.Contacts.create')
+    def test_newsletter_welcome_email_routes_through_zeptomail_backend(
+        self, mock_contacts_create, mock_post
+    ):
+        mock_contacts_create.return_value = {'id': 'cnt_zepto_1'}
+        mock_post.return_value = self._mock_response(201, {'request_id': 'req_welcome'})
+
+        response = self.client.post(
+            reverse('newsletter_subscribe'),
+            data={'email': 'zepto.reader@example.com', 'source': 'hero', 'website': ''},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'subscribed')
+
+        subscriber = NewsletterSubscriber.objects.get(email='zepto.reader@example.com')
+        self.assertTrue(subscriber.synced_to_resend)
+        self.assertTrue(subscriber.welcome_email_sent)
+        mock_post.assert_called_once()
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(payload['to'], [{'email_address': {'address': 'zepto.reader@example.com'}}])
+        self.assertEqual(payload['subject'], 'Welcome to Church Arise Network Newsletter')
+        self.assertIn('Welcome to Church Arise Network', payload['htmlbody'])
