@@ -192,7 +192,6 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Resend Newsletter Configuration
 RESEND_API_KEY = os.getenv('RESEND_API_KEY', '')
 RESEND_NEWSLETTER_SEGMENT_ID = os.getenv('RESEND_NEWSLETTER_SEGMENT_ID', '')
-RESEND_FROM_EMAIL = os.getenv('RESEND_FROM_EMAIL', DEFAULT_FROM_EMAIL)
 
 
 SITE_NAME = 'churcharisenetwork.com.ng'

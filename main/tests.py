@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.messages import get_messages
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from resend.exceptions import ResendError
@@ -20,7 +21,7 @@ def make_resend_error(message='Conflict', code=409, error_type='validation_error
 @override_settings(
     RESEND_API_KEY='re_test_key_123',
     RESEND_NEWSLETTER_SEGMENT_ID='seg_test_123',
-    RESEND_FROM_EMAIL='Church Arise Network <newsletter@churcharisenetwork.com.ng>',
+    DEFAULT_FROM_EMAIL='Church Arise Network <tickets@churcharisenetwork.com.ng>',
     SITE_NAME='churcharisenetwork.com.ng',
 )
 class NewsletterIntegrationTests(TestCase):
@@ -38,11 +39,9 @@ class NewsletterIntegrationTests(TestCase):
         response = self.client.get(self.subscribe_url)
         self.assertEqual(response.status_code, 405)
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.create')
-    def test_valid_ajax_subscription_hero_and_footer(self, mock_contacts_create, mock_emails_send):
+    def test_valid_ajax_subscription_hero_and_footer(self, mock_contacts_create):
         mock_contacts_create.return_value = {'id': 'cnt_123', 'object': 'contact'}
-        mock_emails_send.return_value = {'id': 'eml_123'}
 
         for idx, source in enumerate(['hero', 'footer'], start=1):
             email = f'User{idx}@Example.com'
@@ -68,21 +67,19 @@ class NewsletterIntegrationTests(TestCase):
                 'unsubscribed': False,
                 'segments': [{'id': 'seg_test_123'}],
             })
-            email_params, email_options = mock_emails_send.call_args.args
-            self.assertEqual(email_params['to'], [email.lower()])
+            self.assertEqual(len(mail.outbox), idx)
+            sent_msg = mail.outbox[-1]
+            self.assertEqual(sent_msg.to, [email.lower()])
             self.assertEqual(
-                email_params['from'],
-                'Church Arise Network <newsletter@churcharisenetwork.com.ng>',
+                sent_msg.from_email,
+                'Church Arise Network <tickets@churcharisenetwork.com.ng>',
             )
-            self.assertEqual(
-                email_options,
-                {'idempotency_key': f'newsletter-welcome/{subscriber.id}'},
-            )
+            self.assertEqual(sent_msg.subject, 'Welcome to Church Arise Network Newsletter')
+            self.assertTrue(any(mime == 'text/html' for _, mime in sent_msg.alternatives))
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.create')
     def test_duplicate_active_synced_subscription_does_not_resend_welcome_email(
-        self, mock_contacts_create, mock_emails_send
+        self, mock_contacts_create
     ):
         NewsletterSubscriber.objects.create(
             email='member@example.com',
@@ -103,19 +100,17 @@ class NewsletterIntegrationTests(TestCase):
         self.assertTrue(payload['ok'])
         self.assertEqual(payload['status'], 'already_subscribed')
         mock_contacts_create.assert_not_called()
-        mock_emails_send.assert_not_called()
+        self.assertEqual(len(mail.outbox), 0)
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.Segments.add')
     @patch('main.newsletter.resend.Contacts.update')
     @patch('main.newsletter.resend.Contacts.create')
     def test_existing_resend_contact_conflict_falls_back_to_update_and_segment_add(
-        self, mock_contacts_create, mock_contacts_update, mock_segments_add, mock_emails_send
+        self, mock_contacts_create, mock_contacts_update, mock_segments_add
     ):
         mock_contacts_create.side_effect = make_resend_error('Contact already exists')
         mock_contacts_update.return_value = {'id': 'cnt_updated_99', 'object': 'contact'}
         mock_segments_add.return_value = {'id': 'cnt_updated_99'}
-        mock_emails_send.return_value = {'id': 'eml_456'}
 
         response = self.client.post(
             self.subscribe_url,
@@ -137,11 +132,11 @@ class NewsletterIntegrationTests(TestCase):
         self.assertTrue(subscriber.synced_to_resend)
         self.assertTrue(subscriber.welcome_email_sent)
         self.assertEqual(subscriber.resend_contact_id, 'cnt_updated_99')
+        self.assertEqual(len(mail.outbox), 1)
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.create')
     def test_invalid_email_returns_400_without_saving_or_calling_resend(
-        self, mock_contacts_create, mock_emails_send
+        self, mock_contacts_create
     ):
         response = self.client.post(
             self.subscribe_url,
@@ -154,12 +149,11 @@ class NewsletterIntegrationTests(TestCase):
         self.assertEqual(payload['status'], 'error')
         self.assertEqual(NewsletterSubscriber.objects.count(), 0)
         mock_contacts_create.assert_not_called()
-        mock_emails_send.assert_not_called()
+        self.assertEqual(len(mail.outbox), 0)
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.create')
     def test_honeypot_filled_silently_ignores_submission(
-        self, mock_contacts_create, mock_emails_send
+        self, mock_contacts_create
     ):
         response = self.client.post(
             self.subscribe_url,
@@ -170,17 +164,16 @@ class NewsletterIntegrationTests(TestCase):
         self.assertTrue(response.json()['ok'])
         self.assertEqual(NewsletterSubscriber.objects.count(), 0)
         mock_contacts_create.assert_not_called()
-        mock_emails_send.assert_not_called()
+        self.assertEqual(len(mail.outbox), 0)
 
-    @patch('main.newsletter.resend.Emails.send')
+    @patch('main.newsletter.EmailMultiAlternatives.send', side_effect=RuntimeError('SMTP unavailable'))
     @patch('main.newsletter.resend.Contacts.update')
     @patch('main.newsletter.resend.Contacts.create')
-    def test_resend_outage_persists_subscriber_locally_without_500(
-        self, mock_contacts_create, mock_contacts_update, mock_emails_send
+    def test_resend_and_smtp_outage_persists_subscriber_locally_without_500(
+        self, mock_contacts_create, mock_contacts_update, mock_email_send
     ):
         mock_contacts_create.side_effect = make_resend_error('API unavailable', code=500, error_type='internal_server_error')
         mock_contacts_update.side_effect = make_resend_error('API unavailable', code=500, error_type='internal_server_error')
-        mock_emails_send.side_effect = make_resend_error('API unavailable', code=500, error_type='internal_server_error')
 
         response = self.client.post(
             self.subscribe_url,
@@ -195,14 +188,13 @@ class NewsletterIntegrationTests(TestCase):
         subscriber = NewsletterSubscriber.objects.get(email='resilient@example.com')
         self.assertFalse(subscriber.synced_to_resend)
         self.assertFalse(subscriber.welcome_email_sent)
+        mock_email_send.assert_called_once()
 
-    @patch('main.newsletter.resend.Emails.send')
     @patch('main.newsletter.resend.Contacts.create')
     def test_non_ajax_post_redirects_safely_and_blocks_external_next(
-        self, mock_contacts_create, mock_emails_send
+        self, mock_contacts_create
     ):
         mock_contacts_create.return_value = {'id': 'cnt_non_ajax'}
-        mock_emails_send.return_value = {'id': 'eml_non_ajax'}
 
         response = self.client.post(
             self.subscribe_url,
@@ -227,3 +219,4 @@ class NewsletterIntegrationTests(TestCase):
             },
         )
         self.assertRedirects(response_internal, '/about/', fetch_redirect_response=False)
+        self.assertEqual(len(mail.outbox), 2)

@@ -3,6 +3,7 @@ from typing import Optional, Tuple
 
 import resend
 from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from resend.exceptions import ResendError
@@ -91,16 +92,14 @@ def sync_contact_to_resend(email: str) -> Tuple[bool, Optional[str], Optional[st
 
 def send_welcome_email(email: str, subscriber_id: Optional[int] = None) -> Tuple[bool, Optional[str]]:
     """
-    Send the branded newsletter welcome email via Resend.
+    Send the branded newsletter welcome email using Django's default email backend.
     Returns (sent, error_message).
     """
-    api_key = _get_resend_api_key()
-    if not api_key:
-        logger.warning('RESEND_API_KEY is not configured; skipping welcome email for %s', email)
-        return False, 'RESEND_API_KEY is not configured'
-
-    resend.api_key = api_key
-    from_email = getattr(settings, 'RESEND_FROM_EMAIL', getattr(settings, 'DEFAULT_FROM_EMAIL', ''))
+    from_email = getattr(
+        settings,
+        'DEFAULT_FROM_EMAIL',
+        getattr(settings, 'EMAIL_HOST_USER', 'Church Arise Network <tickets@churcharisenetwork.com.ng>'),
+    )
     site_url = _get_site_url()
 
     html_content = render_to_string(
@@ -109,24 +108,17 @@ def send_welcome_email(email: str, subscriber_id: Optional[int] = None) -> Tuple
     )
     text_content = strip_tags(html_content)
 
-    params: resend.Emails.SendParams = {
-        'from': from_email,
-        'to': [email],
-        'subject': 'Welcome to Church Arise Network Newsletter',
-        'html': html_content,
-        'text': text_content,
-    }
-
     try:
-        if subscriber_id is not None:
-            options: resend.Emails.SendOptions = {
-                'idempotency_key': f'newsletter-welcome/{subscriber_id}',
-            }
-            resend.Emails.send(params, options)
-        else:
-            resend.Emails.send(params)
+        msg = EmailMultiAlternatives(
+            'Welcome to Church Arise Network Newsletter',
+            text_content,
+            from_email,
+            [email],
+        )
+        msg.attach_alternative(html_content, 'text/html')
+        msg.send(fail_silently=False)
         return True, None
-    except (ResendError, Exception) as exc:
+    except Exception as exc:
         logger.error('Failed to send newsletter welcome email to %s: %s', email, exc, exc_info=True)
         return False, str(exc)
 
