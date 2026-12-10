@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to Church Arise Network Newsletter</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .wrapper {
+            max-width: 600px;
+            margin: 24px auto;
+            background-color: #ffffff;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+        }
+        .header {
+            background: linear-gradient(135deg, #18163f 0%, #29285d 100%);
+            padding: 36px 24px;
+            text-align: center;
+            color: #ffffff;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .body-content {
+            padding: 32px 28px;
+        }
+        .greeting {
+            font-size: 17px;
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 12px;
+        }
+        .lead {
+            font-size: 15px;
+            line-height: 1.65;
+            color: #475569;
+            margin: 0 0 20px;
+        }
+        .highlights-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin-bottom: 24px;
+        }
+        .highlights-title {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #29285d;
+            margin: 0 0 10px;
+        }
+        .highlights-list {
+            margin: 0;
+            padding-left: 18px;
+            color: #334155;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+        .cta-wrap {
+            text-align: center;
+            margin: 28px 0 12px;
+        }
+        .cta-button {
+            display: inline-block;
+            background-color: #f4b449;
+            color: #0f172a !important;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 13px 26px;
+            border-radius: 10px;
+        }
+        .footer {
+            background-color: #f8fafc;
+            padding: 20px 24px;
+            text-align: center;
+            font-size: 12px;
+            color: #475569;
+            border-top: 1px solid #e2e8f0;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <div class="header">
+            <h1>Welcome to Church Arise Network</h1>
+        </div>
+
+        <div class="body-content">
+            <div class="greeting">Hello there,</div>
+            <p class="lead">
+                Thank you for subscribing to the <strong>Church Arise Network</strong> newsletter with
+                <strong>{{ email }}</strong>. We train and equip leaders to live a fulfilling life &mdash; a life for generations.
+            </p>
+
+            <div class="highlights-card">
+                <p class="highlights-title">What you can look forward to</p>
+                <ul class="highlights-list">
+                    <li>Announcements for upcoming summits, conferences, and gatherings</li>
+                    <li>New leadership publications, courses, and devotional resources</li>
+                    <li>Community updates and partnership highlights across cities and nations</li>
+                </ul>
+            </div>
+
+            <div class="cta-wrap">
+                <a href="{{ site_url }}" class="cta-button">Visit Church Arise Network</a>
+            </div>
+        </div>
+
+        <div class="footer">
+            &copy; 2026 Church Arise Network. All rights reserved.<br />
+            You received this email because you subscribed at {{ site_url }}.
+        </div>
+    </div>
+</body>
+</html>

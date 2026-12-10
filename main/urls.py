@@ -10,4 +10,5 @@ urlpatterns = [
     path('meeting', views.meeting_view, name='meeting'),
     path('welfare', views.welfare_view, name='welfare'),
     path('admin_meeting_report', views.meeting_admin_view, name='meeting_admin'),
+    path('newsletter/subscribe/', views.newsletter_subscribe_view, name='newsletter_subscribe'),
 ]

@@ -1,5 +1,5 @@
 from django import forms
-from .models import About, MeetingReport
+from .models import About, MeetingReport, NewsletterSubscriber
 
 class AboutForm(forms.ModelForm):
     class Meta:
@@ -28,4 +28,19 @@ class MeetingReportForm(forms.ModelForm):
             super(AboutForm, self).__init__(*args, **kwargs)
             for visible in self.visible_fields():
                 visible.field.widget.attrs['class'] = 'form-control'
+
+
+class NewsletterSubscribeForm(forms.Form):
+    email = forms.EmailField(
+        max_length=254,
+        error_messages={
+            'required': 'Please enter your email address.',
+            'invalid': 'Please enter a valid email address.',
+        },
+    )
+    source = forms.ChoiceField(
+        choices=NewsletterSubscriber.SOURCE_CHOICES,
+        required=False,
+    )
+    website = forms.CharField(required=False)
 

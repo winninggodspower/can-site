@@ -138,3 +138,29 @@ class Event(models.Model):
         if self.ticketing_enabled and self.slug:
             return reverse('ticketing:event_detail', kwargs={'slug': self.slug})
         return self.registration_url or reverse('event')
+
+
+class NewsletterSubscriber(models.Model):
+    SOURCE_HERO = 'hero'
+    SOURCE_FOOTER = 'footer'
+    SOURCE_CHOICES = [
+        (SOURCE_HERO, 'Hero Section'),
+        (SOURCE_FOOTER, 'Footer'),
+    ]
+
+    email = models.EmailField(unique=True, db_index=True)
+    resend_contact_id = models.CharField(max_length=100, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    synced_to_resend = models.BooleanField(default=False)
+    welcome_email_sent = models.BooleanField(default=False)
+    source = models.CharField(max_length=32, choices=SOURCE_CHOICES, default=SOURCE_FOOTER)
+    subscribed_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-subscribed_at']
+        verbose_name = 'Newsletter Subscriber'
+        verbose_name_plural = 'Newsletter Subscribers'
+
+    def __str__(self):
+        return self.email

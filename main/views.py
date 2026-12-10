@@ -1,8 +1,12 @@
 from django.shortcuts import render, redirect
 from django.contrib import messages
-from main.forms import MeetingReportForm
+from django.http import JsonResponse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+from main.forms import MeetingReportForm, NewsletterSubscribeForm
 from publication import transaction_type
-from .models import About, Announcement, Gallery, Giving, MeetingReport, Welfare, Publication, Event
+from .models import About, Announcement, Gallery, Giving, MeetingReport, NewsletterSubscriber, Welfare, Publication, Event
+from .newsletter import subscribe_email
 from .Paystack import PayStack
 
 # Create your views here.
@@ -109,3 +113,69 @@ def login_view(requests):
 
 def signup_view(requests):
     return render(requests, 'signup.html')
+
+
+def _is_ajax_request(request) -> bool:
+    return (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('accept', '')
+    )
+
+
+def _get_safe_next_url(request, fallback: str = '/') -> str:
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return fallback
+
+
+@require_POST
+def newsletter_subscribe_view(request):
+    is_ajax = _is_ajax_request(request)
+    redirect_to = _get_safe_next_url(request)
+
+    # Honeypot bot check
+    if request.POST.get('website', '').strip():
+        if is_ajax:
+            return JsonResponse({
+                'ok': True,
+                'status': 'subscribed',
+                'message': 'Thank you for subscribing!',
+            })
+        messages.success(request, 'Thank you for subscribing!')
+        return redirect(redirect_to)
+
+    form = NewsletterSubscribeForm(request.POST)
+    if not form.is_valid():
+        email_errors = form.errors.get('email')
+        error_msg = str(email_errors[0]) if email_errors else 'Please enter a valid email address.'
+        if is_ajax:
+            return JsonResponse(
+                {'ok': False, 'status': 'error', 'message': error_msg},
+                status=400,
+            )
+        messages.error(request, error_msg)
+        return redirect(redirect_to)
+
+    source = form.cleaned_data.get('source') or NewsletterSubscriber.SOURCE_FOOTER
+    result = subscribe_email(form.cleaned_data['email'], source=source)
+
+    if is_ajax:
+        return JsonResponse(
+            {
+                'ok': result['ok'],
+                'status': result['status'],
+                'message': result['message'],
+            },
+            status=200,
+        )
+
+    if result['status'] == 'already_subscribed':
+        messages.info(request, result['message'])
+    else:
+        messages.success(request, result['message'])
+    return redirect(redirect_to)
