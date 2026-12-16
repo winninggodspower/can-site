@@ -38,6 +38,7 @@ ALLOWED_HOSTS = [
 CSRF_TRUSTED_ORIGINS = [
     "https://can-site.orzn.app",
     "https://churcharisenetwork.com.ng",
+    "https://www.churcharisenetwork.com.ng",
     "https://churcharisenetworkintl.com.ng",
     "https://www.churcharisenetworkintl.com.ng",
     "https://cansite-cb142c3e60e4.herokuapp.com",
